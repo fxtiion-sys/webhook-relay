@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"
+      xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout('Delivery Details', ~{::section})}">
+
+<body>
+
+<section class="delivery-page"
+         th:with="delivery=${detail.delivery()}, attempts=${detail.attempts()}">
+
+    <a class="back-link" th:href="@{/ui/deliveries}">
+        ← Back to deliveries
+    </a>
+
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">MONITORING</div>
+            <h1>Delivery Details</h1>
+            <p class="page-description">
+                Inspect delivery status and execution history.
+            </p>
+        </div>
+
+        <div class="detail-actions">
+
+            <a class="button button-secondary"
+               th:href="@{/ui/deliveries/{id}(id=${delivery.id()})}">
+                Refresh
+            </a>
+
+            <form th:if="${delivery.status() == 'DEAD'}"
+                  th:action="@{/ui/deliveries/{id}/replay(id=${delivery.id()})}"
+                  method="post">
+
+                <button class="button button-primary" type="submit">
+                    Replay delivery
+                </button>
+
+            </form>
+
+        </div>
+    </div>
+
+    <div class="alert alert-success"
+         role="status"
+         th:if="${successMessage != null}"
+         th:text="${successMessage}">
+    </div>
+
+    <div class="alert alert-error"
+         role="alert"
+         th:if="${errorMessage != null}"
+         th:text="${errorMessage}">
+    </div>
+
+    <div class="detail-card">
+
+        <div class="detail-card-header">
+            <h2>Delivery Overview</h2>
+
+            <span class="status-badge"
+                  th:classappend="${' status-' + #strings.toLowerCase(delivery.status())}"
+                  th:text="${delivery.status()}">
+            </span>
+        </div>
+
+        <dl class="detail-grid">
+
+            <div class="detail-field">
+                <dt>Delivery ID</dt>
+                <dd class="mono" th:text="${delivery.id()}"></dd>
+            </div>
+
+            <div class="detail-field">
+                <dt>Event ID</dt>
+                <dd class="mono" th:text="${delivery.eventId()}"></dd>
+            </div>
+
+            <div class="detail-field">
+                <dt>Endpoint ID</dt>
+                <dd class="mono" th:text="${delivery.endpointId()}"></dd>
+            </div>
+
+            <div class="detail-field">
+                <dt>Attempt count</dt>
+                <dd th:text="${delivery.attemptCount()}"></dd>
+            </div>
+
+            <div class="detail-field">
+                <dt>Last HTTP status</dt>
+                <dd th:text="${delivery.lastStatusCode() != null
+                    ? delivery.lastStatusCode() : '—'}">
+                </dd>
+            </div>
+
+            <div class="detail-field">
+                <dt>Next attempt (UTC)</dt>
+                <dd th:text="${delivery.status() == 'PENDING'
+                and delivery.nextAttemptAt() != null
+                ? #temporals.format(delivery.nextAttemptAt(),
+                'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
+                </dd>
+            </div>
+
+            <div class="detail-field">
+                <dt>Created at (UTC)</dt>
+                <dd th:text="${delivery.createdAt() != null
+                    ? #temporals.format(delivery.createdAt(),
+                    'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
+                </dd>
+            </div>
+
+            <div class="detail-field">
+                <dt>Updated at (UTC)</dt>
+                <dd th:text="${delivery.updatedAt() != null
+                    ? #temporals.format(delivery.updatedAt(),
+                    'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
+                </dd>
+            </div>
+
+            <div class="detail-field full-width">
+                <dt>Last error</dt>
+                <dd th:text="${delivery.lastError() != null
+                    ? delivery.lastError() : '—'}">
+                </dd>
+            </div>
+
+        </dl>
+    </div>
+
+    <div class="table-card attempt-card">
+
+        <div class="detail-card-header">
+            <h2>Attempt History</h2>
+
+            <span class="result-count"
+                  th:text="${attempts.size() + (attempts.size() == 1 ? ' recorded attempt' : ' recorded attempts')}">
+            </span>
+        </div>
+
+        <div class="table-wrapper"
+             th:unless="${attempts.isEmpty()}">
+
+            <table class="delivery-table attempt-table">
+
+                <thead>
+                <tr>
+                    <th>Attempt</th>
+                    <th>HTTP Code</th>
+                    <th>Duration (ms)</th>
+                    <th>Attempted At (UTC)</th>
+                    <th>Error</th>
+                </tr>
+                </thead>
+
+                <tbody>
+
+                <tr th:each="attempt : ${attempts}">
+
+                    <td th:text="${'#' + attempt.attemptNo()}"></td>
+
+                    <td th:text="${attempt.statusCode() != null
+                        ? attempt.statusCode() : '—'}">
+                    </td>
+
+                    <td th:text="${attempt.durationMs()}"></td>
+
+                    <td class="timestamp"
+                        th:text="${attempt.attemptedAt() != null
+                            ? #temporals.format(attempt.attemptedAt(),
+                            'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
+                    </td>
+
+                    <td class="attempt-error"
+                        th:text="${attempt.error() != null
+                            ? attempt.error() : '—'}">
+                    </td>
+
+                </tr>
+
+                </tbody>
+            </table>
+
+        </div>
+
+        <div class="empty-state compact-empty"
+             th:if="${attempts.isEmpty()}">
+
+            <h2>No recorded attempts</h2>
+
+            <p>No delivery attempts have been recorded yet.</p>
+
+        </div>
+
+    </div>
+
+    <footer class="page-footer">
+        Webhook Relay · Delivery Monitoring
+    </footer>
+
+</section>
+
+</body>
+</html>

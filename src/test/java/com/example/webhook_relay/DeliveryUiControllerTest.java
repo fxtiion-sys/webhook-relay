@@ -30,6 +30,19 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.example.webhook_relay.dto.DeliveryDetailResponse;
+import com.example.webhook_relay.dto.DeliveryAttemptResponse;
+import com.example.webhook_relay.service.DeliveryReplayService;
+import com.example.webhook_relay.exception.DeliveryReplayConflictException;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.NoSuchElementException;
+
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
 @WebMvcTest(DeliveryUiController.class)
 class DeliveryUiControllerTest {
 
@@ -44,6 +57,9 @@ class DeliveryUiControllerTest {
 
     @MockitoBean
     private DeliveryQueryService deliveryQueryService;
+
+    @MockitoBean
+    private DeliveryReplayService deliveryReplayService;
 
     @BeforeEach
     void setUp() {
@@ -324,6 +340,9 @@ class DeliveryUiControllerTest {
                 ))
                 .andExpect(content().string(
                         containsString("2026-11-24 21:20:44")
+                ))
+                .andExpect(content().string(
+                        containsString(BASE_URL + "/" + deliveryId)
                 ));
     }
 
@@ -389,5 +408,220 @@ class DeliveryUiControllerTest {
                 .andExpect(content().string(
                         containsString("size=1")
                 ));
+    }
+    // Add detail test fixture
+    private DeliveryDetailResponse createDetail(
+            UUID deliveryId,
+            String status,
+            List<DeliveryAttemptResponse> attempts
+    ) {
+        Instant timestamp =
+                Instant.parse("2026-11-24T21:20:44Z");
+
+        boolean dead = "DEAD".equals(status);
+        boolean succeeded = "SUCCEEDED".equals(status);
+
+        DeliveryResponse delivery = new DeliveryResponse(
+                deliveryId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                status,
+                attempts.size(),
+                timestamp,
+                dead ? Integer.valueOf(503)
+                        : succeeded ? Integer.valueOf(200) : null,
+                dead ? "Service unavailable" : null,
+                timestamp,
+                timestamp
+        );
+
+        return new DeliveryDetailResponse(delivery, attempts);
+    }
+
+    // Detail page tests
+    @Test
+    void shouldRenderDeliveryDetailAndAttemptHistory()
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        DeliveryAttemptResponse attempt =
+                new DeliveryAttemptResponse(
+                        UUID.randomUUID(),
+                        1,
+                        503,
+                        "Service unavailable",
+                        125L,
+                        Instant.parse("2026-11-24T21:20:44Z")
+                );
+
+        DeliveryDetailResponse detail =
+                createDetail(id, "DEAD", List.of(attempt));
+
+        when(deliveryQueryService.getDeliveryById(id))
+                .thenReturn(detail);
+
+        mockMvc.perform(get(BASE_URL + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(view().name("deliveries/detail"))
+                .andExpect(model().attribute("detail", detail))
+                .andExpect(content().string(
+                        containsString("Delivery Details")))
+                .andExpect(content().string(
+                        containsString(id.toString())))
+                .andExpect(content().string(
+                        containsString("Attempt History")))
+                .andExpect(content().string(
+                        containsString("Service unavailable")))
+                .andExpect(content().string(
+                        containsString("503")))
+                .andExpect(content().string(
+                        containsString("125")))
+                .andExpect(content().string(
+                        containsString("Replay delivery")))
+                .andExpect(content().string(
+                        containsString(BASE_URL + "/" + id + "/replay")));
+
+        verify(deliveryQueryService).getDeliveryById(id);
+        verifyNoInteractions(deliveryReplayService);
+    }
+
+    //Replay tests
+    @Test
+    void shouldRenderEmptyAttemptHistory()
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        when(deliveryQueryService.getDeliveryById(id))
+                .thenReturn(createDetail(id, "PENDING", List.of()));
+
+        mockMvc.perform(get(BASE_URL + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(
+                        containsString("No recorded attempts")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "PENDING",
+            "IN_PROGRESS",
+            "SUCCEEDED"
+    })
+    void shouldHideReplayButtonForNonDeadDeliveries(String status)
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        when(deliveryQueryService.getDeliveryById(id))
+                .thenReturn(createDetail(id, status, List.of()));
+
+        mockMvc.perform(get(BASE_URL + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(content().string(
+                        not(containsString("Replay delivery"))));
+    }
+
+    @Test
+    void shouldReturnNotFoundForUnknownDelivery()
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        when(deliveryQueryService.getDeliveryById(id))
+                .thenThrow(new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Delivery not found"
+                ));
+
+        mockMvc.perform(get(BASE_URL + "/" + id))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldRejectInvalidDeliveryId()
+            throws Exception {
+
+        mockMvc.perform(get(BASE_URL + "/invalid-uuid"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deliveryQueryService);
+        verifyNoInteractions(deliveryReplayService);
+    }
+
+    @Test
+    void shouldReplayDeadDeliveryAndRedirect()
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(post(BASE_URL + "/" + id + "/replay"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(BASE_URL + "/" + id))
+                .andExpect(flash().attribute(
+                        "successMessage",
+                        "Delivery has been queued for replay."
+                ));
+
+        verify(deliveryReplayService).replay(id);
+    }
+
+    @Test
+    void shouldHandleReplayConflict()
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        doThrow(new DeliveryReplayConflictException(
+                "Only DEAD deliveries can be replayed"
+        )).when(deliveryReplayService).replay(id);
+
+        mockMvc.perform(post(BASE_URL + "/" + id + "/replay"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(BASE_URL + "/" + id))
+                .andExpect(flash().attribute(
+                        "errorMessage",
+                        "Only DEAD deliveries can be replayed."
+                ));
+
+        verify(deliveryReplayService).replay(id);
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenReplayingUnknownDelivery()
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        doThrow(new NoSuchElementException(
+                "Delivery not found"
+        )).when(deliveryReplayService).replay(id);
+
+        mockMvc.perform(post(BASE_URL + "/" + id + "/replay"))
+                .andExpect(status().isNotFound());
+
+        verify(deliveryReplayService).replay(id);
+    }
+
+    @Test
+    void shouldRejectInvalidReplayId()
+            throws Exception {
+
+        mockMvc.perform(post(BASE_URL + "/invalid-uuid/replay"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deliveryReplayService);
+    }
+
+    @Test
+    void shouldNotAllowReplayThroughGetRequest()
+            throws Exception {
+
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(get(BASE_URL + "/" + id + "/replay"))
+                .andExpect(status().isMethodNotAllowed());
+
+        verifyNoInteractions(deliveryReplayService);
     }
 }

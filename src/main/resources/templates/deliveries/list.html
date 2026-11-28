@@ -99,10 +99,11 @@
                 <tr th:each="delivery : ${deliveries.content}">
 
                     <td>
-                        <span class="delivery-id"
-                              th:title="${delivery.id()}"
-                              th:text="${#strings.substring(delivery.id().toString(), 0, 8) + '…'}">
-                        </span>
+                        <a class="delivery-id"
+                           th:href="@{/ui/deliveries/{id}(id=${delivery.id()})}"
+                           th:title="${delivery.id()}"
+                           th:text="${#strings.substring(delivery.id().toString(), 0, 8) + '…'}">
+                        </a>
                     </td>
 
                     <td>

@@ -19,6 +19,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.example.webhook_relay.dto.DeliveryDetailResponse;
+import com.example.webhook_relay.service.DeliveryReplayService;
+import com.example.webhook_relay.exception.DeliveryReplayConflictException;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.util.NoSuchElementException;
+
 @Controller
 @RequestMapping("/ui/deliveries")
 public class DeliveryUiController {
@@ -33,11 +42,14 @@ public class DeliveryUiController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final DeliveryQueryService deliveryQueryService;
+    private final DeliveryReplayService deliveryReplayService;
 
     public DeliveryUiController(
-            DeliveryQueryService deliveryQueryService
+            DeliveryQueryService deliveryQueryService,
+            DeliveryReplayService deliveryReplayService
     ) {
         this.deliveryQueryService = deliveryQueryService;
+        this.deliveryReplayService = deliveryReplayService;
     }
 
     @GetMapping
@@ -76,6 +88,49 @@ public class DeliveryUiController {
         model.addAttribute("pageSize", size);
 
         return "deliveries/list";
+    }
+
+    @GetMapping("/{id}")
+    public String getDeliveryById(
+            @PathVariable UUID id,
+            Model model
+    ) {
+        DeliveryDetailResponse detail =
+                deliveryQueryService.getDeliveryById(id);
+
+        model.addAttribute("detail", detail);
+
+        return "deliveries/detail";
+    }
+
+    @PostMapping("/{id}/replay")
+    public String replayDelivery(
+            @PathVariable UUID id,
+            RedirectAttributes redirectAttributes
+    ) {
+        try {
+            deliveryReplayService.replay(id);
+
+            redirectAttributes.addFlashAttribute(
+                    "successMessage",
+                    "Delivery has been queued for replay."
+            );
+
+        } catch (NoSuchElementException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Delivery not found: " + id,
+                    exception
+            );
+
+        } catch (DeliveryReplayConflictException exception) {
+            redirectAttributes.addFlashAttribute(
+                    "errorMessage",
+                    "Only DEAD deliveries can be replayed."
+            );
+        }
+
+        return "redirect:/ui/deliveries/" + id;
     }
 
     private String normalizeStatus(String status) {
