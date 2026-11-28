@@ -4,7 +4,7 @@ A webhook delivery service built with Java 21, Spring Boot, and PostgreSQL.
 
 Webhook Relay accepts events, creates delivery jobs for subscribed HTTP endpoints, and processes them asynchronously using a database-backed worker. PostgreSQL acts as both the event store and the work queue, enabling transactional event ingestion without a separate message broker.
 
-> **Status: v0.3 released — Operations UI in development.** Webhook Relay includes reliable asynchronous delivery, retry policies, dead-letter handling, replay, event idempotency, HMAC-SHA256 signing, per-endpoint rate limiting, Prometheus metrics, and structured worker logging. Local load testing, multi-worker scalability validation, receiver-outage recovery, and real JVM worker-crash recovery have been completed. The current development version includes a server-rendered delivery history UI with status filtering and pagination. All 130 automated tests pass. A public deployment is not yet available.
+> **Status: v0.3 released — Operations console implemented.** Webhook Relay includes reliable asynchronous delivery, retry policies, dead-letter handling, replay, event idempotency, HMAC-SHA256 signing, per-endpoint rate limiting, Prometheus metrics, and structured worker logging. Local load testing, multi-worker scalability validation, receiver-outage recovery, and real JVM worker-crash recovery have been completed. The current development version includes a server-rendered operations console with delivery history, status filtering, pagination, detailed attempt history, and manual dead-letter replay. All 142 automated tests pass. A public deployment is not yet available.
 
 ## What's implemented
 
@@ -20,7 +20,7 @@ Webhook Relay accepts events, creates delivery jobs for subscribed HTTP endpoint
 - **Webhook authentication:** Sign outgoing requests with HMAC-SHA256 and verify signatures with a timestamp freshness window and constant-time comparison. The local demo receiver selects the correct endpoint secret using the delivery ID.
 - **Rate limiting:** Apply per-endpoint token-bucket limits and defer deliveries when capacity is exhausted without issuing an HTTP request.
 - **Delivery history API:** List deliveries with status filtering, endpoint filtering, and pagination; retrieve individual deliveries with their attempt history.
-- **Testing:** 130 automated tests using JUnit 5, Testcontainers, WireMock Standalone, Awaitility, MockMvc, and Mockito, covering database integrity, concurrency, retries, HTTP timeouts, terminal failures, signing, rate limiting, and MVC request validation and HTML rendering.
+- **Testing:** 142 automated tests using JUnit 5, Testcontainers, WireMock Standalone, Awaitility, MockMvc, and Mockito, covering database integrity, concurrency, retries, HTTP timeouts, terminal failures, signing, rate limiting, and MVC request validation and HTML rendering.
 - **Local demo:** `scripts/demo.sh` demonstrates endpoint registration, event publishing, worker processing, and delivery history retrieval; the local mock receiver resolves endpoint-specific HMAC secrets by delivery ID.
 - **Development workflow:** Gradle Wrapper, GitHub Actions, pull requests, branch protection, and Dependabot.
 - **Observability:** Actuator health and Prometheus endpoints, committed delivery outcome counters, HTTP and end-to-end latency histograms, and a periodically refreshed pending-delivery gauge.
@@ -28,15 +28,17 @@ Webhook Relay accepts events, creates delivery jobs for subscribed HTTP endpoint
 - **Receiver-outage recovery:** Automated integration testing and a reproducible failure-recovery script using an independent Python HTTP receiver. All 10 events accepted during a local receiver outage were successfully delivered after recovery, with zero missing or dead deliveries.
 - **Worker-crash recovery:** Reproducible process-level fault injection using independent JVM workers, SIGKILL, and natural lease expiration. An abandoned delivery was successfully recovered by a second worker without premature reclaim, with consistent attempt history and verified duplicate HTTP reception.
 - **Delivery history UI:** Server-rendered operations console built with Thymeleaf and CSS, featuring status filtering, optional endpoint filtering, pagination, UTC timestamps, color-coded delivery statuses, and empty-state handling.
+- **Delivery detail UI:** Individual delivery inspection with full UUIDs, delivery metadata, HTTP outcomes, retry scheduling, and persisted attempt history.
+- **Manual replay UI:** Replay eligible dead-letter deliveries through the operations console using the existing replay service, POST requests, redirect-based navigation, and feedback messages.
 
 
 ## Current limitations
 
 - No publicly deployed demo.
 
-- The operations console currently supports delivery history inspection only. Delivery detail views, attempt history visualization, and replay actions through the UI are planned.
+- The operations console supports delivery inspection and manual replay. Endpoint management, event publishing, and bulk replay are not currently available through the UI.
 
-- The operations console does not currently provide authentication or authorization and is intended for local development and demonstration.
+- The operations console does not currently provide authentication or authorization and is intended for local development and demonstration. Authentication, authorization, and CSRF protection must be addressed before public exposure of replay actions.
 
 
 - Load testing has been completed in a local environment using a mock receiver. Production-scale performance and maximum sustainable throughput have not been established.
@@ -107,7 +109,9 @@ flowchart TD
 
 7\. **Lease recovery:** Expired worker leases allow interrupted deliveries to be reclaimed. Ownership checks prevent stale workers from overwriting newer results.
 
-8\. **Delivery inspection:** Clients can retrieve delivery status, pagination results, and attempt history using the delivery query APIs.
+8\. **Delivery inspection:** Clients can retrieve delivery status, pagination results, and attempt history using the delivery query APIs or the operations console.
+
+9. **Manual recovery:** Operators can request replay of eligible dead-letter deliveries through the REST API or the operations console. The existing worker processes the requeued delivery asynchronously.
 
 ### Delivery guarantee
 
@@ -424,9 +428,9 @@ curl "http://localhost:8080/deliveries/<delivery-uuid>"
 
 The response includes delivery metadata and an `attempts` array ordered by attempt number.
 
-### 7. Delivery History UI
+### 7. Operations Console
 
-Webhook Relay provides a server-rendered operations console for monitoring webhook deliveries.
+Webhook Relay provides a server-rendered operations console for monitoring webhook deliveries, inspecting attempt history, and manually replaying eligible dead-letter deliveries.
 
 Once the application is running locally, open:
 
@@ -442,8 +446,15 @@ Once the application is running locally, open:
 - Filter-preserving pagination and manual refresh
 - Empty-state handling and request parameter validation
 - Responsive layout built with Thymeleaf and CSS
+- Clickable delivery IDs linking to individual detail pages
+- Full delivery, event, and endpoint UUIDs
+- Persisted attempt history with attempt numbers, HTTP codes, durations, timestamps, and errors
+- Manual replay action available for DEAD deliveries
+- POST-based replay with redirect and flash-message feedback
+- Next scheduled attempt displayed only for PENDING deliveries
+- Compact layout for improved desktop viewport utilization
 
-The UI reuses the existing delivery query service and repository without duplicating business logic or changing the REST API contract.
+The UI reuses the existing delivery query and replay services without duplicating business logic or changing the REST API contract. Replay eligibility is enforced by the backend rather than relying solely on button visibility.
 
 #### Example URLs
 
@@ -454,12 +465,55 @@ The UI reuses the existing delivery query service and repository without duplica
 | `/ui/deliveries?status=SUCCEEDED` | View successful deliveries |
 | `/ui/deliveries?page=1&size=20` | View the second page |
 | `/ui/deliveries?status=DEAD&page=1&size=10` | Filtered pagination |
+| `/ui/deliveries/{id}` | Inspect delivery details and attempt history |
+| `POST /ui/deliveries/{id}/replay` | Request replay of an eligible dead-letter delivery |
 
 Pagination uses zero-based page numbers. The default page size is 10, and supported page sizes range from 1 to 100.
 
-Invalid status values, negative page numbers, invalid page sizes, and malformed endpoint UUIDs return HTTP `400`.
+Invalid status values, negative page numbers, invalid page sizes, and malformed endpoint or delivery UUIDs return HTTP `400`. Unknown delivery IDs return HTTP `404`.
 
-The operations console is intended for local development and demonstration. Authentication and authorization are not currently provided.
+Replay conflicts are handled through redirect-based navigation with an error message. Replay is not permitted through GET requests.
+
+#### Delivery details and manual replay
+
+Select a delivery ID from the history table to inspect its metadata and recorded attempts.
+
+To replay an eligible DEAD delivery:
+
+1. Open the delivery detail page.
+2. Inspect the previous HTTP response and error.
+3. Select **Replay delivery**.
+4. The application delegates the replay request to the existing replay service and redirects back to the detail page.
+5. Refresh the page to inspect the asynchronous delivery result.
+
+Replay preserves the existing delivery identity and recorded attempt history. A successfully queued replay does not guarantee successful HTTP delivery.
+
+The Post/Redirect/Get pattern prevents a normal browser refresh from resubmitting the replay form. Backend state validation prevents ineligible deliveries from being replayed.
+
+Claimed attempt counts may exceed persisted attempt records if a worker terminates before recording its result. The UI displays only persisted attempt records.
+
+Returning to the delivery history page does not currently preserve the previous filter selection.
+
+#### Manual replay validation
+
+A previously failed delivery was successfully replayed through the local operations console on November 28, 2026.
+
+| Metric | Before replay | After replay |
+| --- | --- | --- |
+| Delivery status | DEAD | SUCCEEDED |
+| Last HTTP status | 401 | 200 |
+| Attempt count | 1 | 2 |
+| Recorded attempts | 1 | 2 |
+| Delivery identity | Original UUID | Unchanged |
+| Original failure record | Present | Preserved |
+| Replay button | Visible | Hidden |
+| Replay attempt duration | N/A | 122 ms |
+
+The original attempt failed with an invalid webhook signature. The subsequent replay completed successfully with HTTP 200.
+
+This controlled local experiment verifies the UI-to-service-to-worker replay workflow and preservation of historical attempt records. It does not establish that every dead-letter delivery can be recovered successfully.
+
+The operations console is intended for local development and demonstration. Authentication and authorization are not currently provided. Replay actions must not be exposed publicly without appropriate access controls and CSRF protection.
 
 ### 8. Stop
 
@@ -681,7 +735,7 @@ See [Worker Crash Recovery](docs/worker-crash-recovery.md) for the complete expe
 | Natural lease expiration | Verified                                   |
 | Stale worker result rejection | Verified through integration testing       |
 | Duplicate HTTP reception | Observed and documented                    |
-| Automated regression tests | 130/130 passed                              |
+| Automated regression tests | 142/142 passed                              |
 
 These results represent controlled local experiments and automated integration tests. They do not establish production availability guarantees, maximum sustainable throughput, or exactly-once delivery semantics.
 
@@ -733,7 +787,7 @@ Run worker concurrency, lease protection, recovery, and fencing integration test
 ./gradlew test --tests '*DeliveryWorkerIntegrationTest'
 ```
 
-Run delivery history UI MVC tests:
+Run operations console MVC tests:
 
 ```bash
 ./gradlew test --tests '*DeliveryUiControllerTest'
@@ -754,6 +808,8 @@ The integration test suite covers:
 - **Delivery queries:** Status filtering, endpoint filtering, and pagination.
 - **Delivery history UI:** Request parameter validation, status normalization, endpoint filtering, pagination boundaries, deterministic sorting, model attributes, Thymeleaf HTML rendering, empty states, and pagination links.
 - **Delivery details:** Retrieving delivery metadata and attempt history in ascending attempt-number order.
+- **Delivery detail UI:** Detail rendering, persisted attempt history, empty states, malformed UUID handling, missing delivery handling, and status-dependent replay button visibility.
+- **Manual replay UI:** POST request handling, service delegation, redirect behavior, flash attributes, replay conflicts, missing deliveries, malformed UUIDs, and rejection of GET-based replay requests.
 - **Error handling:** Returning a not-found error for nonexistent deliveries.
 - **Retries and terminal failures:** Real HTTP `500 → 500 → 200`, timeout → success, and `400 → DEAD` scenarios with WireMock and Awaitility.
 - **Retry policy:** Capped exponential backoff with full jitter and deterministic unit tests.
@@ -764,18 +820,19 @@ The integration test suite covers:
 - **Receiver-outage recovery:** Event acceptance during receiver unavailability, persisted delivery jobs, retryable transport failures, attempt history, and successful delivery after receiver restoration.
 
 The `DeliveryQueryIntegrationTest` class includes seven tests covering delivery queries, pagination, attempt history, and missing delivery handling.
-The `DeliveryUiControllerTest` class includes 23 test executions covering MVC request handling, validation, service interactions, model attributes, and rendered HTML.
+The `DeliveryUiControllerTest` class includes 35 test executions: 23 delivery history tests, seven delivery detail tests, and five manual replay tests. These tests cover MVC request handling, validation, service interactions, model attributes, rendered HTML, redirects, and flash-message behavior.
 
 ### Latest regression results
 
-The complete automated test suite was executed on November 24, 2026.
+The complete automated test suite was executed on November 28, 2026.
 
 | Metric | Result |
 | --- | ---: |
-| Previous regression baseline | 107 |
-| New MVC test executions | 23 |
-| Total automated tests | 130 |
-| Passed | 130 |
+| Previous regression baseline | 130 |
+| New delivery detail MVC test executions | 7 |
+| New manual replay MVC test executions | 5 |
+| Total automated tests | 142 |
+| Passed | 142 |
 | Failures | 0 |
 | Errors | 0 |
 | Skipped | 0 |
@@ -868,14 +925,20 @@ GitHub Actions also runs the Gradle build and integration tests.
 - [x] MVC request validation and empty-state handling
 - [x] Delivery history UI automated MVC tests
 - [x] Full regression test suite — 130/130 passed
+- [x] Delivery detail UI with persisted attempt history
+- [x] Dead-letter replay through the operations console
+- [x] POST-based replay with redirect and flash-message handling
+- [x] Delivery detail and manual replay MVC tests
+- [x] End-to-end browser-based manual replay validation
+- [x] Compact operations console layout
+- [x] Full regression test suite — 142/142 passed
 
 ### Planned
 
 - [ ] Grafana dashboards and alerting rules
 - [ ] Additional prolonged-outage and network-fault scenarios
 - [ ] HTTPS demo deployment
-- [ ] Delivery detail UI with attempt history
-- [ ] Dead-letter replay through the operations console
+- [ ] Operations console authentication, authorization, and CSRF protection before public exposure
 - [ ] OpenAPI documentation and Swagger UI
 
 ### Not included in v0.2
