@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en"
       xmlns:th="http://www.thymeleaf.org"
@@ -28,15 +29,19 @@
                 Refresh
             </a>
 
-            <form th:if="${delivery.status() == 'DEAD'}"
-                  th:action="@{/ui/deliveries/{id}/replay(id=${delivery.id()})}"
-                  method="post">
+            <th:block th:if="${canReplay}">
 
-                <button class="button button-primary" type="submit">
-                    Replay delivery
-                </button>
+                <form th:if="${delivery.status() == 'DEAD'}"
+                      th:action="@{/ui/deliveries/{id}/replay(id=${delivery.id()})}"
+                      method="post">
 
-            </form>
+                    <button class="button button-primary" type="submit">
+                        Replay delivery
+                    </button>
+
+                </form>
+
+            </th:block>
 
         </div>
     </div>
@@ -96,9 +101,9 @@
             <div class="detail-field">
                 <dt>Next attempt (UTC)</dt>
                 <dd th:text="${delivery.status() == 'PENDING'
-                and delivery.nextAttemptAt() != null
-                ? #temporals.format(delivery.nextAttemptAt(),
-                'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
+                    and delivery.nextAttemptAt() != null
+                    ? #temporals.format(delivery.nextAttemptAt(),
+                    'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
                 </dd>
             </div>
 
@@ -126,11 +131,12 @@
             </div>
 
         </dl>
+
     </div>
 
     <div class="table-card attempt-card">
 
-        <div class="detail-card-header">
+        <div class="table-card-header">
             <h2>Attempt History</h2>
 
             <span class="result-count"
@@ -167,18 +173,19 @@
 
                     <td class="timestamp"
                         th:text="${attempt.attemptedAt() != null
-                            ? #temporals.format(attempt.attemptedAt(),
-                            'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
+                        ? #temporals.format(attempt.attemptedAt(),
+                        'yyyy-MM-dd HH:mm:ss', 'UTC') : '—'}">
                     </td>
 
                     <td class="attempt-error"
                         th:text="${attempt.error() != null
-                            ? attempt.error() : '—'}">
+                        ? attempt.error() : '—'}">
                     </td>
 
                 </tr>
 
                 </tbody>
+
             </table>
 
         </div>

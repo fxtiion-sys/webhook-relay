@@ -3,6 +3,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
+const RECEIVER_URL = __ENV.RECEIVER_URL || `${BASE_URL}/mock-receiver`;
 const RATE = Number(__ENV.RATE || 5);
 const DURATION = __ENV.DURATION || '30s';
 const PRE_ALLOCATED_VUS = Number(__ENV.PRE_ALLOCATED_VUS || 10);
@@ -35,7 +36,7 @@ export function setup() {
     const response = http.post(
         `${BASE_URL}/endpoints`,
         JSON.stringify({
-            url: `${BASE_URL}/mock-receiver`,
+            url: RECEIVER_URL,
             eventTypes: [eventType],
         }),
         {

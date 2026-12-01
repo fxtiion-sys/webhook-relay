@@ -1,0 +1,13 @@
+services:
+  app:
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_PORT: "8080"
+
+  caddy:
+    ports:
+      - "127.0.0.1:8081:80"
+
+  prometheus:
+    ports:
+      - "127.0.0.1:9091:9090"

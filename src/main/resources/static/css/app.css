@@ -662,4 +662,40 @@ button:focus-visible {
     .main-content {
         padding: 20px 16px;
     }
+
+    /* Administrator authentication controls */
+
+    .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .auth-form {
+        margin: 0;
+    }
+
+    .auth-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 7px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 13px;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .auth-link:hover {
+        background: rgba(148, 163, 184, 0.15);
+    }
+
+    .admin-label {
+        font-size: 12px;
+        font-weight: 600;
+    }
 }

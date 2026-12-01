@@ -3,7 +3,7 @@ set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
 EVENT_TYPE="demo.order.created"
-RECEIVER_URL="${BASE_URL}/mock-receiver"
+RECEIVER_URL="${RECEIVER_URL:-${BASE_URL}/mock-receiver}"
 
 command -v curl >/dev/null || {
   echo "ERROR: curl is required"

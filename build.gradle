@@ -47,6 +47,12 @@ dependencies {
 	testImplementation 'org.awaitility:awaitility:4.3.0'
 	// Testing - JUnit
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	// Security
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	// Security Testing
+	testImplementation 'org.springframework.security:spring-security-test'
+	// Shared HTTP Session Storage
+	implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
 }
 
 tasks.named('test') {
