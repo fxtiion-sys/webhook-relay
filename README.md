@@ -4,7 +4,7 @@ A webhook delivery service built with Java 21, Spring Boot, and PostgreSQL.
 
 Webhook Relay accepts events, creates delivery jobs for subscribed HTTP endpoints, and processes them asynchronously using a database-backed worker. PostgreSQL acts as both the event store and the work queue, enabling transactional event ingestion without a separate message broker.
 
-> **Status: v0.3 released — Operations console implemented.** Webhook Relay includes reliable asynchronous delivery, retry policies, dead-letter handling, replay, event idempotency, HMAC-SHA256 signing, per-endpoint rate limiting, Prometheus metrics, and structured worker logging. Local load testing, multi-worker scalability validation, receiver-outage recovery, and real JVM worker-crash recovery have been completed. The current development version includes a server-rendered operations console with delivery history, status filtering, pagination, detailed attempt history, and manual dead-letter replay. All 142 automated tests pass. A public deployment is not yet available.
+> **Status: v0.3 released — Operations console and API documentation implemented.** Webhook Relay includes reliable asynchronous delivery, retry policies, dead-letter handling, replay, event idempotency, HMAC-SHA256 signing, per-endpoint rate limiting, Prometheus metrics, and structured worker logging. Local load testing, multi-worker scalability validation, receiver-outage recovery, and real JVM worker-crash recovery have been completed. The current development version includes a server-rendered operations console with delivery history, status filtering, pagination, detailed attempt history, and manual dead-letter replay, as well as interactive Swagger UI and OpenAPI 3.1 documentation for all six public REST API operations. All 151 automated tests pass. A public deployment is not yet available.
 
 ## What's implemented
 
@@ -20,7 +20,7 @@ Webhook Relay accepts events, creates delivery jobs for subscribed HTTP endpoint
 - **Webhook authentication:** Sign outgoing requests with HMAC-SHA256 and verify signatures with a timestamp freshness window and constant-time comparison. The local demo receiver selects the correct endpoint secret using the delivery ID.
 - **Rate limiting:** Apply per-endpoint token-bucket limits and defer deliveries when capacity is exhausted without issuing an HTTP request.
 - **Delivery history API:** List deliveries with status filtering, endpoint filtering, and pagination; retrieve individual deliveries with their attempt history.
-- **Testing:** 142 automated tests using JUnit 5, Testcontainers, WireMock Standalone, Awaitility, MockMvc, and Mockito, covering database integrity, concurrency, retries, HTTP timeouts, terminal failures, signing, rate limiting, and MVC request validation and HTML rendering.
+- **Testing:** 151 automated tests using JUnit 5, Testcontainers, WireMock Standalone, Awaitility, MockMvc, and Mockito, covering database integrity, concurrency, retries, HTTP timeouts, terminal failures, signing, rate limiting, MVC request validation, HTML rendering, and OpenAPI documentation.
 - **Local demo:** `scripts/demo.sh` demonstrates endpoint registration, event publishing, worker processing, and delivery history retrieval; the local mock receiver resolves endpoint-specific HMAC secrets by delivery ID.
 - **Development workflow:** Gradle Wrapper, GitHub Actions, pull requests, branch protection, and Dependabot.
 - **Observability:** Actuator health and Prometheus endpoints, committed delivery outcome counters, HTTP and end-to-end latency histograms, and a periodically refreshed pending-delivery gauge.
@@ -30,24 +30,18 @@ Webhook Relay accepts events, creates delivery jobs for subscribed HTTP endpoint
 - **Delivery history UI:** Server-rendered operations console built with Thymeleaf and CSS, featuring status filtering, optional endpoint filtering, pagination, UTC timestamps, color-coded delivery statuses, and empty-state handling.
 - **Delivery detail UI:** Individual delivery inspection with full UUIDs, delivery metadata, HTTP outcomes, retry scheduling, and persisted attempt history.
 - **Manual replay UI:** Replay eligible dead-letter deliveries through the operations console using the existing replay service, POST requests, redirect-based navigation, and feedback messages.
-
+- **API documentation:** OpenAPI 3.1 specification and interactive Swagger UI covering all six public REST API operations, including request and response schemas, example payloads, query parameters, idempotency headers, and documented error responses. Internal MVC controllers and the local mock receiver are excluded from the generated specification.
 
 ## Current limitations
 
 - No publicly deployed demo.
-
 - The operations console supports delivery inspection and manual replay. Endpoint management, event publishing, and bulk replay are not currently available through the UI.
-
 - The operations console does not currently provide authentication or authorization and is intended for local development and demonstration. Authentication, authorization, and CSRF protection must be addressed before public exposure of replay actions.
-
-
 - Load testing has been completed in a local environment using a mock receiver. Production-scale performance and maximum sustainable throughput have not been established.
-
 - Grafana dashboards and alerting rules are not yet configured.
-
 - Temporary receiver-outage recovery and worker-crash recovery have been validated locally. Prolonged receiver outages, additional network-fault scenarios, and simultaneous infrastructure failures remain to be validated.
-
 - The system follows an at-least-once delivery model. Duplicate HTTP requests are possible, and receivers must implement idempotent processing to prevent duplicate business side effects.
+- Swagger UI is intended for local development and API exploration. Public exposure requires appropriate authentication, authorization, and access controls.
 
 ## Technology
 
@@ -56,6 +50,7 @@ Webhook Relay accepts events, creates delivery jobs for subscribed HTTP endpoint
 | Language | Java 21 |
 | Framework | Spring Boot 4.1.1 |
 | Presentation layer | Spring MVC, Thymeleaf, HTML5, CSS3 |
+| API documentation | OpenAPI 3.1, springdoc-openapi 3.2.1, Swagger UI |
 | Build | Gradle Wrapper |
 | Database access | Spring Data JPA, Spring JDBC, PostgreSQL JDBC driver |
 | Database | PostgreSQL 17 |
@@ -111,7 +106,7 @@ flowchart TD
 
 8\. **Delivery inspection:** Clients can retrieve delivery status, pagination results, and attempt history using the delivery query APIs or the operations console.
 
-9. **Manual recovery:** Operators can request replay of eligible dead-letter deliveries through the REST API or the operations console. The existing worker processes the requeued delivery asynchronously.
+9\. **Manual recovery:** Operators can request replay of eligible dead-letter deliveries through the REST API or the operations console. The existing worker processes the requeued delivery asynchronously.
 
 ### Delivery guarantee
 
@@ -347,6 +342,50 @@ Status: SUCCEEDED
 The JSON shown above is abbreviated. Actual responses also include IDs, timestamps, and other delivery metadata.
 
 ### 6. API endpoints
+
+#### Interactive API documentation
+
+Once the application is running locally, the API documentation is available at:
+
+| Resource | URL |
+| --- | --- |
+| Swagger UI | `http://localhost:8080/swagger-ui/index.html` |
+| OpenAPI JSON | `http://localhost:8080/v3/api-docs` |
+
+The OpenAPI specification is generated from Spring MVC controllers, DTOs, Bean Validation constraints, and explicit OpenAPI annotations.
+
+Swagger UI groups the six public REST API operations into three categories:
+
+- **Endpoints:** Register and retrieve webhook endpoints.
+- **Events:** Publish events for asynchronous webhook delivery.
+- **Deliveries:** List, inspect, and replay webhook deliveries.
+
+The documentation includes:
+
+- Request and response schemas
+- Example JSON payloads
+- Required and optional request parameters
+- UUID path and query parameters
+- Pagination defaults and filtering options
+- Optional `Idempotency-Key` request header
+- Successful and error HTTP response codes
+- Structured JSON error responses and plain-text replay conflict responses
+
+Reusing an idempotency key with the same event type and payload returns the original event ID. Reusing the same key with different event data returns HTTP `409`.
+
+Only deliveries in the `DEAD` state can be replayed. An accepted replay returns HTTP `202` and preserves previous delivery attempt history.
+
+The operations console, local mock receiver, and Actuator endpoints are excluded from the generated public REST API specification.
+
+To retrieve the machine-readable OpenAPI specification:
+
+```bash
+curl -fsS http://localhost:8080/v3/api-docs | python3 -m json.tool
+```
+
+Swagger UI also provides a **Try it out** feature for sending requests directly to the running application. These requests interact with the actual local application and database.
+
+#### Available endpoints
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
@@ -735,7 +774,7 @@ See [Worker Crash Recovery](docs/worker-crash-recovery.md) for the complete expe
 | Natural lease expiration | Verified                                   |
 | Stale worker result rejection | Verified through integration testing       |
 | Duplicate HTTP reception | Observed and documented                    |
-| Automated regression tests | 142/142 passed                              |
+| Automated regression tests | 151/151 passed                             |
 
 These results represent controlled local experiments and automated integration tests. They do not establish production availability guarantees, maximum sustainable throughput, or exactly-once delivery semantics.
 
@@ -795,6 +834,14 @@ Run operations console MVC tests:
 
 The MVC tests use `@WebMvcTest`, MockMvc, and Mockito to validate controller behavior and Thymeleaf rendering without requiring a running PostgreSQL database.
 
+Run OpenAPI documentation integration tests:
+
+```bash
+./gradlew test --tests '*OpenApiIntegrationTest'
+```
+
+These tests use MockMvc and the PostgreSQL-backed integration test environment to verify the generated OpenAPI specification and Swagger UI availability.
+
 ### Test coverage
 
 The integration test suite covers:
@@ -818,21 +865,37 @@ The integration test suite covers:
 - **Local demo HMAC resolution:** PostgreSQL-backed delivery-to-endpoint secret lookup, unknown/malformed delivery IDs, and HTTP `200`/`401` behavior using Spring MVC integration tests.
 - **Rate limiting:** Per-endpoint token-bucket behavior and HTTP-level delivery deferral.
 - **Receiver-outage recovery:** Event acceptance during receiver unavailability, persisted delivery jobs, retryable transport failures, attempt history, and successful delivery after receiver restoration.
+- **API documentation:** OpenAPI specification availability, public REST API coverage, optional idempotency headers, request examples, documented response codes, successful response schemas, exclusion of internal validation properties, and Swagger UI availability.
 
 The `DeliveryQueryIntegrationTest` class includes seven tests covering delivery queries, pagination, attempt history, and missing delivery handling.
 The `DeliveryUiControllerTest` class includes 35 test executions: 23 delivery history tests, seven delivery detail tests, and five manual replay tests. These tests cover MVC request handling, validation, service interactions, model attributes, rendered HTML, redirects, and flash-message behavior.
 
+The `OpenApiIntegrationTest` class includes nine integration tests covering:
+
+| Test | Verification |
+| --- | --- |
+| OpenAPI documentation availability | Generated specification and API metadata |
+| Public REST API coverage | All six public REST API operations |
+| Idempotency header | Optional `Idempotency-Key` request header |
+| Event request example | Example event type and JSON payload |
+| Event response codes | HTTP 202, 400, and 409 |
+| Replay response codes | HTTP 202, 404, and 409 |
+| Internal validation property exclusion | `validUrl` excluded from the endpoint request schema |
+| Swagger UI availability | HTTP 200 and Swagger UI HTML |
+| Successful response schemas | Response schemas for all five operations returning response bodies |
+
+These tests provide regression protection against missing API operations, incomplete response schemas, and unintended exposure of internal implementation details in the generated API documentation.
+
 ### Latest regression results
 
-The complete automated test suite was executed on November 28, 2026.
+The complete automated test suite was executed on November 30, 2026.
 
 | Metric | Result |
 | --- | ---: |
-| Previous regression baseline | 130 |
-| New delivery detail MVC test executions | 7 |
-| New manual replay MVC test executions | 5 |
-| Total automated tests | 142 |
-| Passed | 142 |
+| Previous regression baseline | 142 |
+| New OpenAPI integration tests | 9 |
+| Total automated tests | 151 |
+| Passed | 151 |
 | Failures | 0 |
 | Errors | 0 |
 | Skipped | 0 |
@@ -857,16 +920,12 @@ GitHub Actions also runs the Gradle build and integration tests.
 ### Testing limitations
 
 - Production-scale throughput and latency have not been benchmarked.
-
 - The delivery query tests primarily verify service-layer behavior; HTTP response behavior has also been manually tested.
-
 - The new WireMock tests exercise selected HTTP failure paths, not every combination of replay, idempotency, signing, and rate limiting.
-
 - Temporary receiver-outage recovery and unexpected JVM worker termination have been validated through automated integration tests and independent process-level experiments.
-
 - Prolonged outages, simultaneous infrastructure failures, additional network faults, and higher-load recovery scenarios remain planned.
-
 - The worker-crash experiment validates one controlled failure scenario. It does not establish guaranteed recovery times or exactly-once external side effects.
+- OpenAPI integration tests verify selected properties of the generated API specification and Swagger UI availability. They do not replace behavioral integration tests or guarantee complete agreement between every documented response and runtime behavior.
 
 ## Roadmap
 
@@ -932,6 +991,14 @@ GitHub Actions also runs the Gradle build and integration tests.
 - [x] End-to-end browser-based manual replay validation
 - [x] Compact operations console layout
 - [x] Full regression test suite — 142/142 passed
+- [x] OpenAPI 3.1 documentation with springdoc-openapi
+- [x] Interactive Swagger UI for all six public REST API operations
+- [x] Request and response schemas, examples, and parameter documentation
+- [x] Idempotency and dead-letter replay error response documentation
+- [x] Exclusion of internal controllers and validation properties from API documentation
+- [x] OpenAPI documentation and Swagger UI integration tests
+- [x] Successful response schema regression protection
+- [x] Full regression test suite — 151/151 passed
 
 ### Planned
 
@@ -939,7 +1006,6 @@ GitHub Actions also runs the Gradle build and integration tests.
 - [ ] Additional prolonged-outage and network-fault scenarios
 - [ ] HTTPS demo deployment
 - [ ] Operations console authentication, authorization, and CSRF protection before public exposure
-- [ ] OpenAPI documentation and Swagger UI
 
 ### Not included in v0.2
 

@@ -6,17 +6,28 @@ import jakarta.validation.constraints.NotEmpty;
 
 import java.net.URI;
 import java.util.List;
+import io.swagger.v3.oas.annotations.media.Schema;
 
+@Schema(description = "Request to register a webhook endpoint.")
 public record CreateEndpointRequest(
 
+        @Schema(
+                description = "HTTP or HTTPS URL that receives webhook deliveries.",
+                example = "https://example.com/webhooks"
+        )
         @NotBlank(message = "URL is required")
         String url,
 
+        @Schema(
+                description = "Event types subscribed to by this endpoint.",
+                example = "[\"order.created\", \"order.updated\"]"
+        )
         @NotEmpty(message = "At least one event type is required")
         List<@NotBlank(message = "Event type cannot be blank") String> eventTypes
 
 ) {
 
+        @Schema(hidden = true)
         @AssertTrue(message = "URL must be a valid HTTP or HTTPS URL")
         public boolean isValidUrl() {
 

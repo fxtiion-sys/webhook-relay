@@ -13,7 +13,9 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 import com.example.webhook_relay.service.LocalDemoSecretResolver;
 import org.springframework.beans.factory.ObjectProvider;
+import io.swagger.v3.oas.annotations.Hidden;
 
+@Hidden
 @RestController
 @RequestMapping("/mock-receiver")
 public class MockReceiverController {
