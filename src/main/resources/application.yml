@@ -29,3 +29,14 @@ management:
         include: health,prometheus
 server:
   shutdown: graceful
+
+springdoc:
+  paths-to-match:
+    - /events
+    - /endpoints
+    - /endpoints/**
+    - /deliveries
+    - /deliveries/**
+  swagger-ui:
+    tags-sorter: alpha
+    operations-sorter: alpha
