@@ -21,6 +21,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import com.example.webhook_relay.security.IncomingRateLimitFilter.Scope;
 
 @Configuration
 @EnableWebSecurity
@@ -87,7 +88,10 @@ public class SecurityConfig {
                         AnonymousAuthenticationFilter.class
                 )
                 .addFilterAfter(
-                        new IncomingRateLimitFilter(rateLimiter),
+                        new IncomingRateLimitFilter(
+                                rateLimiter,
+                                Scope.NON_LOGIN
+                        ),
                         AuthorizationFilter.class
                 );
 
@@ -153,8 +157,18 @@ public class SecurityConfig {
                         .anyRequest().denyAll()
                 )
                 .addFilterBefore(
-                        new IncomingRateLimitFilter(rateLimiter),
+                        new IncomingRateLimitFilter(
+                                rateLimiter,
+                                Scope.LOGIN_ONLY
+                        ),
                         UsernamePasswordAuthenticationFilter.class
+                )
+                .addFilterAfter(
+                        new IncomingRateLimitFilter(
+                                rateLimiter,
+                                Scope.NON_LOGIN
+                        ),
+                        AuthorizationFilter.class
                 );
 
         return http.build();

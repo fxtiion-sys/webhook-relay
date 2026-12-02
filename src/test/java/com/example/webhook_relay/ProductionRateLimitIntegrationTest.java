@@ -19,6 +19,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.net.URI;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+
 @AutoConfigureMockMvc
 @ActiveProfiles("prod")
 @TestPropertySource(properties = {
@@ -274,5 +277,216 @@ class ProductionRateLimitIntegrationTest
 
         verify(rateLimiter, never())
                 .tryAcquire(any(Operation.class));
+    }
+    @Test
+    void shouldNotConsumeReplayQuotaForAnonymousUser()
+            throws Exception {
+
+        mockMvc.perform(post(
+                        "/ui/deliveries/"
+                                + "00000000-0000-0000-0000-000000000001"
+                                + "/replay"
+                ).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+
+        verify(rateLimiter, never())
+                .tryAcquire(Operation.REPLAY_DELIVERY);
+    }
+
+    @Test
+    void shouldNotConsumeReplayQuotaForNonAdminUser()
+            throws Exception {
+
+        mockMvc.perform(post(
+                        "/ui/deliveries/"
+                                + "00000000-0000-0000-0000-000000000001"
+                                + "/replay"
+                )
+                        .with(user("viewer").roles("USER"))
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+
+        verify(rateLimiter, never())
+                .tryAcquire(Operation.REPLAY_DELIVERY);
+    }
+
+    @Test
+    void shouldNotConsumeReplayQuotaWithoutCsrfToken()
+            throws Exception {
+
+        mockMvc.perform(post(
+                        "/ui/deliveries/"
+                                + "00000000-0000-0000-0000-000000000001"
+                                + "/replay"
+                ).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+
+        verify(rateLimiter, never())
+                .tryAcquire(Operation.REPLAY_DELIVERY);
+    }
+
+    @Test
+    void shouldRateLimitAuthorizedUiReplay()
+            throws Exception {
+
+        when(rateLimiter.tryAcquire(Operation.REPLAY_DELIVERY))
+                .thenReturn(false);
+
+        mockMvc.perform(post(
+                        "/ui/deliveries/"
+                                + "00000000-0000-0000-0000-000000000001"
+                                + "/replay"
+                )
+                        .with(user("admin").roles("ADMIN"))
+                        .with(csrf()))
+                .andExpect(status().isTooManyRequests());
+
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.REPLAY_DELIVERY);
+    }
+
+    @Test
+    void shouldConsumeLoginQuotaForInvalidCredentials()
+            throws Exception {
+
+        mockMvc.perform(post("/login")
+                        .with(csrf())
+                        .param("username", "admin")
+                        .param("password", "incorrect-password"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?error"));
+
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.ADMIN_LOGIN);
+    }
+
+    @Test
+    void shouldConsumeLoginQuotaExactlyOnce()
+            throws Exception {
+
+        mockMvc.perform(post("/login")
+                        .with(csrf())
+                        .param("username", "admin")
+                        .param(
+                                "password",
+                                "production-test-admin-password"
+                        ))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/ui/deliveries"));
+
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.ADMIN_LOGIN);
+    }
+
+    @Test
+    void shouldRejectAnonymousRestHeadRequest()
+            throws Exception {
+
+        mockMvc.perform(head("/deliveries"))
+                .andExpect(status().isUnauthorized());
+
+        verify(rateLimiter, never())
+                .tryAcquire(Operation.PUBLIC_READ);
+    }
+
+    @Test
+    void shouldAllowUiHeadRequestWithinQuota()
+            throws Exception {
+
+        mockMvc.perform(head("/ui/deliveries"))
+                .andExpect(status().isOk());
+
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.PUBLIC_READ);
+    }
+
+    @Test
+    void shouldRejectUiHeadRequestWhenQuotaExhausted()
+            throws Exception {
+
+        when(rateLimiter.tryAcquire(Operation.PUBLIC_READ))
+                .thenReturn(false);
+
+        mockMvc.perform(head("/ui/deliveries"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(
+                        "Retry-After", "1"
+                ));
+
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.PUBLIC_READ);
+    }
+
+    @Test
+    void shouldNotBypassQuotaWithEncodedRestReadPath()
+            throws Exception {
+
+        when(rateLimiter.tryAcquire(Operation.PUBLIC_READ))
+                .thenReturn(false);
+
+        mockMvc.perform(get(
+                        URI.create("/%64eliveries")
+                ))
+                .andExpect(status().isTooManyRequests());
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.PUBLIC_READ);
+    }
+
+    @Test
+    void shouldNotBypassQuotaWithEncodedUiReadPath()
+            throws Exception {
+
+        when(rateLimiter.tryAcquire(Operation.PUBLIC_READ))
+                .thenReturn(false);
+
+        mockMvc.perform(get(
+                        URI.create("/ui/%64eliveries")
+                ))
+                .andExpect(status().isTooManyRequests());
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.PUBLIC_READ);
+    }
+
+    @Test
+    void shouldNotBypassQuotaWithEncodedEventPath()
+            throws Exception {
+
+        when(rateLimiter.tryAcquire(Operation.PUBLISH_EVENT))
+                .thenReturn(false);
+
+        mockMvc.perform(post(URI.create("/%65vents"))
+                        .header("X-Admin-Api-Key", ADMIN_API_KEY)
+                        .contentType("application/json")
+                        .content("""
+                            {
+                                "type": "security.encoded-path-test",
+                                "payload": {"message": "test"}
+                            }
+                            """))
+                .andExpect(status().isTooManyRequests());
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.PUBLISH_EVENT);
+    }
+
+    @Test
+    void shouldNotBypassQuotaWithEncodedEndpointPath()
+            throws Exception {
+
+        when(rateLimiter.tryAcquire(Operation.REGISTER_ENDPOINT))
+                .thenReturn(false);
+
+        mockMvc.perform(post(URI.create("/%65ndpoints"))
+                        .header("X-Admin-Api-Key", ADMIN_API_KEY)
+                        .contentType("application/json")
+                        .content("""
+                            {
+                                "url": "http://app:8080/mock-receiver",
+                                "eventTypes": ["security.encoded-path-test"]
+                            }
+                            """))
+                .andExpect(status().isTooManyRequests());
+        verify(rateLimiter, times(1))
+                .tryAcquire(Operation.REGISTER_ENDPOINT);
     }
 }
