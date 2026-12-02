@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-@Profile("local")
+@Profile({"local", "prod"})
 public class LocalDemoSecretResolver {
 
     private final DeliveryRepository deliveryRepository;

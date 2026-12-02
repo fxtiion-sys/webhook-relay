@@ -11,15 +11,20 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import com.example.webhook_relay.security.DestinationPolicy;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 public class DeliverySender {
 
     private final RestClient restClient;
+    @Value("${app.security.restrict-destinations:false}")
+    private boolean restrictDestinations;
 
     public DeliverySender() {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
 
         JdkClientHttpRequestFactory requestFactory =
@@ -38,6 +43,17 @@ public class DeliverySender {
             Map<String, String> headers
     ) {
         long start = System.nanoTime();
+
+        if (!DestinationPolicy.isAllowed(
+                url,
+                restrictDestinations
+        )) {
+            return new DeliveryResult(
+                    400,
+                    "Webhook destination is not allowed",
+                    0L
+            );
+        }
 
         try {
             var response = restClient.post()

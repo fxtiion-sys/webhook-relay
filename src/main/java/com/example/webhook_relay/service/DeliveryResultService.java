@@ -151,29 +151,34 @@ public class DeliveryResultService {
             );
         };
 
-        Instant eventCreatedAt;
+
+        Duration e2eLatency;
 
         if (metricResult == DeliveryMetrics.Result.SUCCESS) {
-            Timestamp createdAt = jdbcTemplate.queryForObject(
+
+            e2eLatency = jdbcTemplate.queryForObject(
                     """
-                    SELECT e.created_at
+                    SELECT e.created_at, d.updated_at
                     FROM events e
                     JOIN deliveries d ON d.event_id = e.id
                     WHERE d.id = ?
                     """,
-                    Timestamp.class,
+                    (rs, rowNum) -> Duration.between(
+                            rs.getTimestamp("created_at").toInstant(),
+                            rs.getTimestamp("updated_at").toInstant()
+                    ),
                     deliveryId
             );
 
-            if (createdAt == null) {
+            if (e2eLatency == null) {
                 throw new IllegalStateException(
-                        "Event creation timestamp missing for delivery: " + deliveryId
+                        "Delivery latency missing for delivery: "
+                                + deliveryId
                 );
             }
 
-            eventCreatedAt = createdAt.toInstant();
         } else {
-            eventCreatedAt = null;
+            e2eLatency = null;
         }
 
         TransactionSynchronizationManager.registerSynchronization(
@@ -182,16 +187,15 @@ public class DeliveryResultService {
                     public void afterCommit() {
                         deliveryMetrics.recordCommittedResult(metricResult);
 
-                        if (eventCreatedAt != null) {
-                            deliveryMetrics.recordE2eLatency(
-                                    Duration.between(eventCreatedAt, Instant.now())
-                            );
+                        if (e2eLatency != null) {
+                            deliveryMetrics.recordE2eLatency(e2eLatency);
                         }
                     }
                 }
         );
 
         return true;
+
     }
 
     @Transactional

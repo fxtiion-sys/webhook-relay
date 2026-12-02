@@ -15,12 +15,18 @@ import java.util.List;
 import com.example.webhook_relay.dto.EndpointResponse;
 import java.util.UUID;
 import java.util.NoSuchElementException;
+import com.example.webhook_relay.security.DestinationPolicy;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class EndpointService {
 
     private final EndpointRepository endpointRepository;
     private final SecureRandom secureRandom = new SecureRandom();
+    @Value("${app.security.restrict-destinations:false}")
+    private boolean restrictDestinations;
 
     public EndpointService(EndpointRepository endpointRepository) {
         this.endpointRepository = endpointRepository;
@@ -30,6 +36,15 @@ public class EndpointService {
     public CreateEndpointResponse createEndpoint(
             CreateEndpointRequest request
     ) {
+        if (!DestinationPolicy.isAllowed(
+                request.url(),
+                restrictDestinations
+        )) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Webhook destination is not allowed"
+            );
+        }
 
         // 1. Generate a secure random secret
         byte[] randomBytes = new byte[32];

@@ -2,8 +2,15 @@
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
-EVENT_TYPE="demo.order.created"
-RECEIVER_URL="${BASE_URL}/mock-receiver"
+EVENT_TYPE="${EVENT_TYPE:-demo.order.created}"
+RECEIVER_URL="${RECEIVER_URL:-${BASE_URL}/mock-receiver}"
+ADMIN_API_KEY="${ADMIN_API_KEY:-}"
+
+AUTH_HEADERS=()
+
+if [[ -n "$ADMIN_API_KEY" ]]; then
+  AUTH_HEADERS=(-H "X-Admin-Api-Key: ${ADMIN_API_KEY}")
+fi
 
 command -v curl >/dev/null || {
   echo "ERROR: curl is required"
@@ -23,6 +30,7 @@ echo "[1/4] Creating endpoint..."
 
 endpoint_response=$(curl -fsS \
   -X POST "${BASE_URL}/endpoints" \
+  ${AUTH_HEADERS[@]+"${AUTH_HEADERS[@]}"} \
   -H "Content-Type: application/json" \
   -d "$(jq -n \
     --arg url "$RECEIVER_URL" \
@@ -44,6 +52,7 @@ echo "[2/4] Publishing event..."
 
 event_response=$(curl -fsS \
   -X POST "${BASE_URL}/events" \
+  ${AUTH_HEADERS[@]+"${AUTH_HEADERS[@]}"} \
   -H "Content-Type: application/json" \
   -d "$(jq -n \
     --arg type "$EVENT_TYPE" \

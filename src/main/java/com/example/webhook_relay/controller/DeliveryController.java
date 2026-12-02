@@ -22,6 +22,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.example.webhook_relay.dto.ErrorResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.example.webhook_relay.validation.PaginationPolicy;
 
 @RestController
 @RequestMapping("/deliveries")
@@ -75,17 +76,18 @@ public class DeliveryController {
             @RequestParam(required = false) UUID endpointId,
 
             @Parameter(
-                    description = "Zero-based page index.",
+                    description = "Zero-based page index (0-1000).",
                     example = "0"
             )
             @RequestParam(defaultValue = "0") int page,
 
             @Parameter(
-                    description = "Number of deliveries per page.",
+                    description = "Number of deliveries per page (1-100).",
                     example = "10"
             )
             @RequestParam(defaultValue = "10") int size
     ) {
+        PaginationPolicy.validate(page, size);
         Pageable pageable = PageRequest.of(
                 page,
                 size,
