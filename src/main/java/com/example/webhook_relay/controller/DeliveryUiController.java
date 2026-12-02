@@ -28,6 +28,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.NoSuchElementException;
 import io.swagger.v3.oas.annotations.Hidden;
+import com.example.webhook_relay.validation.PaginationPolicy;
 
 @Hidden
 @Controller
@@ -40,8 +41,6 @@ public class DeliveryUiController {
             "SUCCEEDED",
             "DEAD"
     );
-
-    private static final int MAX_PAGE_SIZE = 100;
 
     private final DeliveryQueryService deliveryQueryService;
     private final DeliveryReplayService deliveryReplayService;
@@ -64,7 +63,7 @@ public class DeliveryUiController {
     ) {
         String normalizedStatus = normalizeStatus(status);
 
-        validatePagination(page, size);
+        PaginationPolicy.validate(page, size);
 
         Pageable pageable = PageRequest.of(
                 page,
@@ -157,19 +156,4 @@ public class DeliveryUiController {
         return normalized;
     }
 
-    private void validatePagination(int page, int size) {
-        if (page < 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Page must be greater than or equal to 0"
-            );
-        }
-
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Page size must be between 1 and 100"
-            );
-        }
-    }
 }

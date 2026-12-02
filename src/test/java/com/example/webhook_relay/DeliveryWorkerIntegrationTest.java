@@ -333,8 +333,10 @@ class DeliveryWorkerIntegrationTest extends PostgresIntegrationTest {
         assertEquals(1, attemptCount);
     }
 
+
     @Test
     void http500ShouldScheduleRetry() {
+
         // Arrange
         UUID deliveryId = createDelivery();
 
@@ -350,8 +352,6 @@ class DeliveryWorkerIntegrationTest extends PostgresIntegrationTest {
                 25L
         );
 
-        Instant beforeSave = Instant.now();
-
         // Act
         boolean saved = resultService.saveResult(
                 deliveryId,
@@ -359,8 +359,6 @@ class DeliveryWorkerIntegrationTest extends PostgresIntegrationTest {
                 claimed.lockedUntil(),
                 failure
         );
-
-        Instant afterSave = Instant.now();
 
         // Assert
         assertTrue(saved);
@@ -379,9 +377,23 @@ class DeliveryWorkerIntegrationTest extends PostgresIntegrationTest {
                 deliveryId
         ).toInstant();
 
+        Instant updatedAt = jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM deliveries WHERE id = ?",
+                Timestamp.class,
+                deliveryId
+        ).toInstant();
+
+        // Both timestamps use the PostgreSQL clock.
         // First retry: full jitter between 0 and 1 second.
-        assertFalse(nextAttemptAt.isBefore(beforeSave));
-        assertFalse(nextAttemptAt.isAfter(afterSave.plusSeconds(1)));
+        assertFalse(
+                nextAttemptAt.isBefore(updatedAt),
+                "Retry must not be scheduled before the result update"
+        );
+
+        assertFalse(
+                nextAttemptAt.isAfter(updatedAt.plusSeconds(1)),
+                "First retry delay must not exceed one second"
+        );
 
         Integer attemptCount = jdbcTemplate.queryForObject(
                 "SELECT attempt_count FROM deliveries WHERE id = ?",
@@ -391,6 +403,7 @@ class DeliveryWorkerIntegrationTest extends PostgresIntegrationTest {
 
         assertEquals(1, attemptCount);
     }
+
 
     @Test
     void http500AtMaxAttemptsShouldBeDead() {

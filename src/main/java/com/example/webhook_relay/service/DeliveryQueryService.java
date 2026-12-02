@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
 import java.util.List;
+import com.example.webhook_relay.validation.PaginationPolicy;
 
 @Service
 public class DeliveryQueryService {
@@ -41,6 +42,19 @@ public class DeliveryQueryService {
             UUID endpointId,
             Pageable pageable
     ) {
+
+        if (pageable == null || pageable.isUnpaged()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Pagination is required"
+            );
+        }
+
+        PaginationPolicy.validate(
+                pageable.getPageNumber(),
+                pageable.getPageSize()
+        );
+
         return deliveryRepository
                 .findDeliveries(status, endpointId, pageable)
                 .map(DeliveryResponse::from);
