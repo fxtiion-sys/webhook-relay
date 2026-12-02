@@ -1,8 +1,7 @@
 services:
   app:
     environment:
-      SPRING_PROFILES_ACTIVE: local
-      SERVER_PORT: "8080"
+      SESSION_COOKIE_SECURE: "false"
 
   caddy:
     ports:

@@ -8,6 +8,11 @@ const RATE = Number(__ENV.RATE || 5);
 const DURATION = __ENV.DURATION || '30s';
 const PRE_ALLOCATED_VUS = Number(__ENV.PRE_ALLOCATED_VUS || 10);
 const MAX_VUS = Number(__ENV.MAX_VUS || 50);
+const ADMIN_API_KEY = __ENV.ADMIN_API_KEY || '';
+
+const AUTH_HEADERS = ADMIN_API_KEY
+    ? { 'X-Admin-Api-Key': ADMIN_API_KEY }
+    : {};
 
 export const options = {
     scenarios: {
@@ -42,6 +47,7 @@ export function setup() {
         {
             headers: {
                 'Content-Type': 'application/json',
+                ...AUTH_HEADERS,
             },
             tags: {
                 operation: 'create_endpoint',
@@ -88,6 +94,7 @@ export default function (data) {
             headers: {
                 'Content-Type': 'application/json',
                 'Idempotency-Key': idempotencyKey,
+                ...AUTH_HEADERS,
             },
             tags: {
                 operation: 'publish_event',
