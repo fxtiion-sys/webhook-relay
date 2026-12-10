@@ -5,7 +5,10 @@ from html.parser import HTMLParser
 import requests
 
 
-BASE_URL = "http://localhost:8081"
+BASE_URL = os.environ.get(
+    "BASE_URL",
+    "http://localhost:8081"
+).rstrip("/")
 UI_URL = f"{BASE_URL}/ui/deliveries"
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env.prod"
 

@@ -11,7 +11,8 @@ RUN chmod +x gradlew
 
 COPY src/ src/
 
-RUN ./gradlew bootJar --no-daemon
+RUN ./gradlew bootJar --no-daemon --max-workers=2 \
+    -Dorg.gradle.jvmargs="-Xms128m -Xmx768m -XX:MaxMetaspaceSize=384m"
 
 # Stage 2: Run the application
 FROM eclipse-temurin:21-jre
