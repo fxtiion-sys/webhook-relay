@@ -1,0 +1,20 @@
+webhook-relay-prod.northcentralus.cloudapp.azure.com {
+	encode gzip
+
+	@internalEndpoints {
+		path /actuator /actuator/* /mock-receiver /mock-receiver/*
+	}
+	respond @internalEndpoints "Forbidden" 403
+
+	request_body {
+		max_size 65536
+	}
+
+	reverse_proxy {
+		dynamic a app 8080 {
+			refresh 5s
+			resolvers 127.0.0.11
+		}
+		lb_policy round_robin
+	}
+}

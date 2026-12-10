@@ -267,12 +267,12 @@ class DeliveryUiControllerTest {
                 ));
     }
 
+
     @Test
-    void shouldHandleOutOfRangePage()
-            throws Exception {
+    void shouldHandleOutOfRangePage() throws Exception {
 
         mockMvc.perform(get(BASE_URL)
-                        .param("page", "999999"))
+                        .param("page", "100"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(
                         containsString("No deliveries found")
@@ -281,9 +281,34 @@ class DeliveryUiControllerTest {
         verify(deliveryQueryService).getDeliveries(
                 isNull(),
                 isNull(),
-                eq(PageRequest.of(999999, 10, EXPECTED_SORT))
+                eq(PageRequest.of(100, 10, EXPECTED_SORT))
         );
     }
+
+    @Test
+    void shouldAcceptMaximumPageIndex() throws Exception {
+
+        mockMvc.perform(get(BASE_URL)
+                        .param("page", "1000"))
+                .andExpect(status().isOk());
+
+        verify(deliveryQueryService).getDeliveries(
+                isNull(),
+                isNull(),
+                eq(PageRequest.of(1000, 10, EXPECTED_SORT))
+        );
+    }
+
+    @Test
+    void shouldRejectPageAboveMaximum() throws Exception {
+
+        mockMvc.perform(get(BASE_URL)
+                        .param("page", "1001"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deliveryQueryService);
+    }
+
 
     @Test
     void shouldRenderDeliveryData()

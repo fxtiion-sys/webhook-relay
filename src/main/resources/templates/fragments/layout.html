@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en"
       xmlns:th="http://www.thymeleaf.org"
@@ -55,9 +56,37 @@
                 Workspace / Deliveries
             </span>
 
-            <span class="console-label">
-                Operations Console
-            </span>
+            <div class="topbar-actions">
+
+                <span class="console-label">
+                    Operations Console
+                </span>
+
+                <a th:if="${productionMode and !adminAuthenticated}"
+                   th:href="@{/login}"
+                   class="auth-link">
+                    Admin login
+                </a>
+
+                <th:block th:if="${productionMode and adminAuthenticated}">
+
+                    <span class="admin-label">
+                        Admin
+                    </span>
+
+                    <form th:action="@{/logout}"
+                          method="post"
+                          class="auth-form">
+
+                        <button type="submit" class="auth-link">
+                            Logout
+                        </button>
+
+                    </form>
+
+                </th:block>
+
+            </div>
         </header>
 
         <main class="main-content">

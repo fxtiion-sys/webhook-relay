@@ -1,0 +1,28 @@
+spring:
+  session:
+    timeout: 30m
+    jdbc:
+      initialize-schema: never
+
+app:
+  worker:
+    enabled: true
+
+  security:
+    restrict-destinations: true
+    admin-api-key: ${ADMIN_API_KEY}
+    admin-username: ${ADMIN_USERNAME:admin}
+    admin-password: ${ADMIN_PASSWORD}
+
+  mock-receiver:
+    secret: ${MOCK_RECEIVER_SECRET}
+
+server:
+  port: 8080
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: ${SESSION_COOKIE_SECURE:true}
+        same-site: lax

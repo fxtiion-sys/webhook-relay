@@ -1,0 +1,12 @@
+services:
+  app:
+    environment:
+      SESSION_COOKIE_SECURE: "false"
+
+  caddy:
+    ports:
+      - "127.0.0.1:8081:80"
+
+  prometheus:
+    ports:
+      - "127.0.0.1:9091:9090"

@@ -1,4 +1,7 @@
 spring:
+  session:
+    jdbc:
+      initialize-schema: never
   application:
     name: webhook-relay
   lifecycle:

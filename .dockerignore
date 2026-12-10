@@ -1,0 +1,38 @@
+
+# Git
+.git
+.gitignore
+
+# Gradle caches and build outputs
+.gradle/
+build/
+out/
+bin/
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# macOS files
+.DS_Store
+**/.DS_Store
+
+# Environment files and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Logs
+*.log
+**/*.log
+
+# Documentation and local scripts
+docs/
+scripts/
+monitoring/
+README.md
+
+# Local Docker Compose configuration
+docker-compose.yml
