@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-JAR="${ROOT_DIR}/build/libs/webhook-relay-0.0.1-SNAPSHOT.jar"
+JAR="${ROOT_DIR}/build/libs/webhook-relay-1.0.0.jar"
 
 WORKER_A_PORT=8081
 WORKER_B_PORT=8082

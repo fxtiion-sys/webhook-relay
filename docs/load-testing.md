@@ -166,7 +166,7 @@ Both workers consumed deliveries from the shared PostgreSQL queue using the exis
 |---|---:|---:|---:|
 | Average E2E latency | 8,555.02 ms | 321.41 ms | 96.24% |
 | p50 E2E latency | 8,663.93 ms | 330.71 ms | 96.18% |
-| p95 E2E latency | 16,
+| p95 E2E latency | 16,045.88 ms | 531.41 ms | 96.69% |
 
 ## Azure Deployment Benchmarks
 

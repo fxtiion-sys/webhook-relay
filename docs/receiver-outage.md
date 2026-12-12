@@ -267,4 +267,3 @@ Receivers should therefore implement idempotent processing using stable delivery
 - Validate recovery after abrupt worker-process termination.
 - Verify expired-lease reclamation under a real worker-process failure.
 - Validate prolonged receiver outages and dead-letter replay.
-- Document the remaining reliability limitations before the v0.3 release.

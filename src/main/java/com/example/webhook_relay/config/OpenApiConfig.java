@@ -49,7 +49,7 @@ public class OpenApiConfig {
                                         + "event idempotency, HMAC-SHA256 signing, "
                                         + "rate limiting, and manual delivery replay."
                         )
-                        .version("v0.3"));
+                        .version("v1.0"));
     }
 
     @Bean
