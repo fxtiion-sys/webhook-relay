@@ -167,3 +167,117 @@ Both workers consumed deliveries from the shared PostgreSQL queue using the exis
 | Average E2E latency | 8,555.02 ms | 321.41 ms | 96.24% |
 | p50 E2E latency | 8,663.93 ms | 330.71 ms | 96.18% |
 | p95 E2E latency | 16,
+
+## Azure Deployment Benchmarks
+
+### Test Environment
+
+The deployed application was evaluated on Microsoft Azure using the following configuration:
+
+| Component | Configuration |
+| --- | --- |
+| Infrastructure | Azure B2als_v2 virtual machine |
+| CPU | 2 vCPUs |
+| Memory | 4 GiB |
+| Application | Java 21, Spring Boot 4.1.1 |
+| Database | PostgreSQL 17 |
+| Reverse proxy | Caddy with HTTPS |
+| Container orchestration | Docker Compose |
+| Monitoring | Prometheus and Micrometer |
+| Load generator | k6 |
+| Receiver | Internal demonstration receiver |
+| Worker polling delay | 500 ms |
+| Worker batch size | 10 |
+| Delivery lease | 30 seconds |
+
+The application replicas shared a single PostgreSQL database. Requests were sent through the public HTTPS endpoint using authenticated API access.
+
+### Benchmark Results
+
+| Metric | Smoke | Dual replica | Single replica |
+| --- | ---: | ---: | ---: |
+| Application replicas | 2 | 2 | 1 |
+| Target events/sec | 5 | 20 | 20 |
+| Duration | 30s | 60s | 30s |
+| Published events | 151 | 1,200 | 601 |
+| Successful deliveries | 151 | 1,200 | 601 |
+| Delivery success rate | 100% | 100% | 100% |
+| Publish request p95 (ms) | 217.74 | 260.05 | 355.88 |
+| End-to-end p95 (ms) | 484.67 | 520.59 | 5,181.02 |
+| HTTP failure rate | 0% | 0% | 0% |
+| Retries | 0 | 0 | 0 |
+| Dropped iterations | 0 | 0 | 0 |
+
+Across the three Azure experiments, all 1,952 published events were successfully delivered without recorded retries or dropped load-test iterations.
+
+The dual-replica configuration sustained the tested arrival rate of 20 events per second for 60 seconds, with an average end-to-end delivery latency of 300.02 ms and a p95 latency of 520.59 ms.
+
+### Measurement Methodology
+
+Two distinct latency measurements were used:
+
+- **Publish request latency:** Client-observed HTTP request duration for event publication, measured by k6.
+- **End-to-end delivery latency:** Time between event creation and successful delivery completion, calculated from PostgreSQL timestamps.
+
+The SQL calculation uses:
+
+```sql
+EXTRACT(EPOCH FROM (d.updated_at - e.created_at)) * 1000
+```
+
+Results are expressed in milliseconds.
+
+Event counts and delivery outcomes were verified against PostgreSQL records. Setup requests and manually created replay fixtures are not included in the published-event totals.
+
+### Resource Utilization
+
+| Metric | Dual replica | Single replica |
+| --- | ---: | ---: |
+| Average sampled VM CPU utilization | 23.49% | 16.55% |
+| Peak sampled VM CPU utilization | 38% | 42% |
+
+During the single-replica experiment, a sampled pending-delivery count of 58 was observed.
+
+The increased delivery latency and observed backlog are consistent with queue accumulation under the tested workload. The individual contributions of polling delay, database operations, and sequential HTTP processing were not independently profiled.
+
+Sampled CPU utilization does not establish maximum system capacity.
+
+### Replica Comparison
+
+The single-replica experiment produced substantially higher end-to-end delivery latency than the dual-replica experiment.
+
+However, the experiments used different durations and were not repeated as a controlled statistical comparison. The results should therefore be interpreted as observed behavior under the respective test conditions, rather than a guaranteed scaling improvement.
+
+The earlier local worker-scaling experiment used matching arrival rates and durations and provides a more directly comparable workload.
+
+### Replica Shutdown and Recovery
+
+Application-level availability was evaluated separately from the load tests.
+
+| Experiment | Observed result |
+| --- | --- |
+| Graceful replica shutdown | 60/60 successful external HTTP probes |
+| Replica restoration | 40/40 successful external HTTP probes |
+| Shared JDBC sessions | Authentication continuity verified |
+| Session invalidation | Logout behavior verified across replicas |
+
+These experiments demonstrate application-level recovery and session continuity within a single-host deployment.
+
+They do not establish infrastructure-level high availability.
+
+### Limitations
+
+- All deployed components ran on a single Azure virtual machine.
+- PostgreSQL and Caddy remained infrastructure-level single points of failure.
+- The internal demonstration receiver does not represent arbitrary external receiver workloads.
+- The benchmark used short-duration workloads rather than prolonged stress or soak testing.
+- The results do not establish maximum throughput, a production SLA, or guaranteed delivery latency.
+- The local and Azure environments differ in networking, resource allocation, authentication, and deployment topology.
+
+### Related Documentation
+
+- [System Architecture](architecture.md)
+- [Production Deployment](deployment.md)
+- [Receiver Outage Recovery](receiver-outage.md)
+- [Worker Crash Recovery](worker-crash-recovery.md)
+- [Testing and Reliability](testing.md)
