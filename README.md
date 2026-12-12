@@ -19,6 +19,10 @@ The hosted demo provides read-only access to delivery history and API documentat
 
 Demo availability may vary.
 
+![Webhook Relay Operations Console demo](docs/assets/demo.gif)
+
+*Delivery monitoring, status filtering, pagination, and attempt history.*
+
 ## Project Highlights
 
 | Metric | Result |
@@ -263,6 +267,7 @@ See [System Architecture](docs/architecture.md) for detailed design decisions, l
 | [Local Development](docs/local-development.md) | Setup, local execution, and monitoring |
 | [API Reference](docs/api-reference.md) | REST API examples and operations console |
 | [Load Testing](docs/load-testing.md) | Performance experiments and benchmark methodology |
+| [Testing and Reliability](docs/testing.md) | Automated tests and failure-recovery validation |
 | [Receiver Outage Recovery](docs/receiver-outage.md) | Receiver failure and retry recovery |
 | [Worker Crash Recovery](docs/worker-crash-recovery.md) | Lease-based recovery experiment |
 | [Signature Verification](docs/verify-signature.md) | HMAC signing and receiver verification |

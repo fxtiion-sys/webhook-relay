@@ -61,6 +61,10 @@ curl -fsS http://localhost:8080/v3/api-docs | python3 -m json.tool
 
 Swagger UI also provides a **Try it out** feature for sending requests directly to the running application. These requests interact with the actual local application and database.
 
+![Swagger UI](assets/swagger-ui.png)
+
+*Interactive OpenAPI documentation for the deployed API.*
+
 ### Available endpoints
 
 | Method | Endpoint | Description |
@@ -151,6 +155,10 @@ Once the application is running locally, open:
 
 [http://localhost:8080/ui/deliveries](http://localhost:8080/ui/deliveries)
 
+![Operations Console](assets/operations-console.png)
+
+*Delivery history with status filters and pagination.*
+
 ### Features
 
 - Paginated delivery history with newest-first ordering and deterministic sorting
@@ -208,6 +216,10 @@ The Post/Redirect/Get pattern prevents a normal browser refresh from resubmittin
 Claimed attempt counts may exceed persisted attempt records if a worker terminates before recording its result. The UI displays only persisted attempt records.
 
 Returning to the delivery history page does not currently preserve the previous filter selection.
+
+![Delivery Details](assets/delivery-detail.png)
+
+*Delivery status, execution details, and recorded attempt history.*
 
 ### Manual replay validation
 
