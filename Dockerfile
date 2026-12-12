@@ -22,7 +22,7 @@ WORKDIR /app
 RUN groupadd --system appgroup && \
     useradd --system --gid appgroup --no-create-home appuser
 
-COPY --from=build /app/build/libs/webhook-relay-0.0.1-SNAPSHOT.jar app.jar
+COPY --from=build /app/build/libs/webhook-relay-1.0.0.jar app.jar
 
 USER appuser
 
