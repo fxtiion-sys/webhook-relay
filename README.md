@@ -1,6 +1,6 @@
 # Webhook Relay
 
-An asynchronous webhook delivery service built with Java 21, Spring Boot, and PostgreSQL, featuring reliable delivery, automatic retries, dead-letter handling, and an operations console.
+An asynchronous webhook delivery service that decouples event producers from receiver availability through a persistent PostgreSQL-backed queue. Built with Java 21 and Spring Boot, it supports automatic retries, failure recovery, and delivery monitoring.
 
 Deployed on Microsoft Azure using Docker Compose, with two application replicas, Caddy HTTPS, and Prometheus monitoring.
 
@@ -13,81 +13,33 @@ Deployed on Microsoft Azure using Docker Compose, with two application replicas,
 
 ## Live Demo
 
-| Resource | Link |
-| --- | --- |
-| Operations Console | [Open Demo](https://webhook-relay-prod.northcentralus.cloudapp.azure.com/ui/deliveries) |
-| Interactive API Documentation | [Swagger UI](https://webhook-relay-prod.northcentralus.cloudapp.azure.com/swagger-ui/index.html) |
+**[Operations Console](https://webhook-relay-prod.northcentralus.cloudapp.azure.com/ui/deliveries) · [Swagger API Documentation](https://webhook-relay-prod.northcentralus.cloudapp.azure.com/swagger-ui/index.html)**
 
-The public deployment provides read-only demonstration access. Protected write operations require administrator authentication.
+The hosted demo provides read-only access to delivery history and API documentation. Write operations require administrator authentication, and outbound destinations are restricted to the internal demonstration receiver.
 
-Outbound webhook destinations are restricted to the internal demonstration receiver. The demo runs on a budget-limited cloud environment and may not always be available.
+Demo availability may vary.
 
 ## Project Highlights
 
 | Metric | Result |
 | --- | --- |
-| Automated tests | 291 passing tests |
-| Azure benchmark | 1,200 events at 20 events/sec |
-| Successful deliveries | 1,200 / 1,200 (100%) |
-| Event ingestion latency (p95) | 260 ms |
-| End-to-end delivery latency (p95) | 521 ms |
-| Retries during benchmark | 0 |
-| Dropped load-test iterations | 0 |
-| Application replicas | 2 |
-| Graceful replica shutdown test | 60 / 60 successful HTTP probes |
+| Automated tests | **291 passing** |
+| Azure load test | **1,200 / 1,200 successful deliveries** |
+| End-to-end delivery latency | **521 ms p95** |
+| Graceful replica shutdown | **60 / 60 successful HTTP probes** |
 
-Results reflect controlled experiments on the deployed environment, not guaranteed production performance or maximum system capacity.
-
-## Why Webhook Relay?
-
-Direct webhook delivery couples event producers to receiver availability. Slow or unavailable receivers can delay requests, cause failures, and make recovery difficult.
-
-Webhook Relay separates event ingestion from outbound delivery using a persistent PostgreSQL-backed queue.
-
-The service accepts events, creates delivery jobs for matching endpoints, processes those jobs asynchronously, and records delivery outcomes for monitoring and recovery.
+Benchmark results were measured at 20 events/sec over 60 seconds with two application replicas on Azure.
 
 ## Core Features
 
-### Reliable Delivery
-
-- Asynchronous, persistent delivery queue
-- Transactional event ingestion and job creation
-- Concurrent worker claiming with PostgreSQL SKIP LOCKED
-- Lease-based worker crash recovery
-- Exponential backoff with jitter
-- Retryable and terminal failure classification
-- Dead-letter handling and manual replay
-- Event idempotency
-
-### Security
-
-- HMAC-SHA256 webhook signing
-- Per-endpoint delivery rate limiting
-- Production API-key authentication
-- BCrypt-based administrator authentication
-- Shared JDBC-backed browser sessions
-- CSRF protection and secure session cookies
-- Restricted outbound destinations
-- Request body and pagination limits
-
-### Observability and Operations
-
-- Prometheus and Spring Boot Actuator metrics
-- Structured worker logging
-- Delivery status filtering and pagination
-- Delivery detail and attempt history
-- Administrator-only manual replay in production
-- OpenAPI documentation and Swagger UI
-
-### Deployment and Testing
-
-- Multi-stage Docker build with a non-root runtime
-- Two Spring Boot replicas on Azure
-- HTTPS termination and round-robin routing through Caddy
-- Flyway-managed database migrations
-- Automated testing with JUnit and Testcontainers
-- GitHub Actions CI
-- k6 load testing and controlled failure-recovery experiments
+- **Asynchronous delivery:** Persistent PostgreSQL queue with transactional event ingestion and delivery job creation.
+- **Concurrent workers:** Row-level locking with SKIP LOCKED and lease-based crash recovery.
+- **Failure handling:** Exponential backoff with jitter, dead-letter handling, and manual replay.
+- **Idempotency and signing:** Event deduplication, HMAC-SHA256 signatures, and per-endpoint rate limiting.
+- **Operations console:** Delivery filtering, pagination, attempt history, and replay controls.
+- **Security:** API-key authentication, administrator sessions, CSRF protection, and restricted outbound destinations.
+- **Observability:** Prometheus metrics, structured logging, and delivery latency tracking.
+- **Deployment:** Containerized application replicas, Caddy HTTPS, shared JDBC sessions, and GitHub Actions CI.
 
 ## System Architecture
 
@@ -111,6 +63,10 @@ flowchart TD
 
         App1 --> DB
         App2 --> DB
+
+        Receiver["Internal Demo Receiver<br/>Hosted by application replicas"]
+        App1 -->|Signed HTTP POST| Receiver
+        App2 -->|Signed HTTP POST| Receiver
 
         Prometheus -.->|Metrics| App1
         Prometheus -.->|Metrics| App2
@@ -147,26 +103,20 @@ stateDiagram-v2
 6. Retryable failures are rescheduled; terminal or exhausted deliveries become DEAD.
 7. Authorized operators can manually replay DEAD deliveries.
 
-The service uses at-least-once delivery semantics. Duplicate HTTP requests remain possible during failure recovery, so receivers should implement idempotent processing.
+Delivery attempts may be repeated during failure recovery. Receivers should process delivery identifiers idempotently. Retries are bounded, and successful delivery is not guaranteed for terminal failures.
 
 ## Technology Stack
 
-| Category | Technology |
+| Category | Technologies |
 | --- | --- |
-| Language | Java 21 |
-| Backend | Spring Boot 4.1.1 |
-| Web | Spring MVC, Thymeleaf |
+| Backend | Java 21, Spring Boot 4.1.1, Spring MVC, Thymeleaf |
 | Security | Spring Security, Spring Session JDBC |
-| Database | PostgreSQL 17 |
-| Persistence | Spring Data JPA, Spring JDBC |
-| Database migrations | Flyway |
-| Build | Gradle Wrapper |
-| API documentation | OpenAPI, Swagger UI |
-| Testing | JUnit, Testcontainers |
-| Load testing | k6 |
-| Monitoring | Micrometer, Prometheus, Actuator |
+| Database | PostgreSQL 17, Spring Data JPA, JDBC, Flyway |
+| API | REST, OpenAPI, Swagger UI |
+| Testing | JUnit, Testcontainers, k6 |
+| Observability | Micrometer, Prometheus, Actuator |
 | Infrastructure | Docker Compose, Caddy, Microsoft Azure |
-| CI | GitHub Actions |
+| Build and CI | Gradle, GitHub Actions |
 
 ## Quick Start
 
@@ -175,6 +125,7 @@ The service uses at-least-once delivery semantics. Duplicate HTTP requests remai
 - Java 21
 - Docker and Docker Compose
 - Git
+- curl and jq for the demo script
 
 ### 1. Clone the repository
 
@@ -197,7 +148,10 @@ Do not commit populated environment files or reuse production credentials.
 
 ```bash
 docker compose up -d postgres
+docker compose ps
 ```
+
+Wait until PostgreSQL reports healthy.
 
 ### 4. Start the application
 
@@ -241,22 +195,6 @@ The production deployment requires API-key authentication for protected REST ope
 
 See [API Reference](docs/api-reference.md) for request examples, response formats, and operations console usage.
 
-## Database Design
-
-```mermaid
-erDiagram
-    EVENTS ||--o{ DELIVERIES : generates
-    ENDPOINTS ||--o{ DELIVERIES : receives
-    DELIVERIES ||--o{ DELIVERY_ATTEMPTS : records
-    SPRING_SESSION ||--o{ SPRING_SESSION_ATTRIBUTES : contains
-```
-
-The schema includes four core webhook tables and two Spring Session JDBC tables.
-
-Database constraints enforce unique event idempotency keys when present, unique event-endpoint delivery pairs, valid delivery states, and unique attempt numbers within each delivery.
-
-Partial indexes support due-job selection and expired-lease recovery.
-
 ## Performance and Reliability
 
 The system has been evaluated using local and Azure-based load tests, receiver outage experiments, worker crash recovery tests, and application replica shutdown tests.
@@ -270,12 +208,12 @@ The system has been evaluated using local and Azure-based load tests, receiver o
 | Event arrival rate | 20 events/sec |
 | Test duration | 60 seconds |
 | Successful deliveries | 1,200 / 1,200 |
-| Event ingestion p95 | 260.05 ms |
+| Event publish request latency (p95) | 260.05 ms |
 | End-to-end delivery p95 | 520.59 ms |
 | Retries | 0 |
 | Dropped iterations | 0 |
 
-Event ingestion latency measures the API request duration. End-to-end delivery latency measures the interval from event creation to successful delivery completion.
+Event publish request latency measures the client-observed API request duration. End-to-end delivery latency measures the interval from event creation to successful delivery completion.
 
 ### Recovery Validation
 
@@ -295,46 +233,26 @@ See the detailed experiment documentation:
 
 ## Testing
 
-The project includes 291 automated tests as of the production deployment checkpoint.
-
-Run the test suite locally:
+The production deployment checkpoint passed 291 automated tests, covering delivery processing, database constraints, concurrency, recovery, authentication, signing, and API behavior.
 
 ```bash
 ./gradlew test
 ```
 
-Docker must be available for Testcontainers-based integration tests.
+Docker is required for Testcontainers-based integration tests. GitHub Actions runs continuous integration checks for repository changes.
 
-Test coverage includes:
+## Design Trade-offs
 
-- Event ingestion and idempotency
-- Concurrent delivery claiming
-- Retry policies and failure classification
-- Lease expiration and worker recovery
-- Delivery replay and attempt history
-- Webhook signing and verification
-- Rate limiting and destination restrictions
-- Authentication and authorization
-- Operations console and API behavior
-- Database persistence and constraints
+| Decision | Rationale |
+| --- | --- |
+| PostgreSQL-backed queue | Atomic event and job creation without a separate message broker |
+| Row locking and leases | Concurrent processing and recovery from interrupted workers |
+| Shared JDBC sessions | Authentication continuity across application replicas |
+| Single-VM deployment | Lower infrastructure cost and operational complexity |
 
-GitHub Actions provides continuous integration for repository changes.
+The current deployment has infrastructure-level single points of failure. Sequential worker processing limits throughput, and rate limiting is not globally coordinated across replicas.
 
-## Design Decisions and Limitations
-
-| Decision | Rationale | Trade-off |
-| --- | --- | --- |
-| PostgreSQL-backed queue | Atomic event and job creation without a separate broker | Database polling and contention |
-| SKIP LOCKED | Concurrent worker claiming | PostgreSQL dependency |
-| Lease-based recovery | Recover abandoned delivery jobs | Duplicate requests remain possible |
-| Sequential batch processing | Simple worker execution model | Limited per-worker throughput |
-| Per-instance rate limiting | Lightweight enforcement | No globally coordinated quota |
-| Shared JDBC sessions | Session continuity across replicas | Additional database workload |
-| Single-VM deployment | Lower infrastructure cost and complexity | Infrastructure single points of failure |
-
-Future improvements may include bounded worker concurrency, adaptive polling, lease renewal, distributed rate limiting, and multi-host deployment.
-
-See [System Architecture](docs/architecture.md) for the complete design discussion.
+See [System Architecture](docs/architecture.md) for detailed design decisions, limitations, and potential improvements.
 
 ## Documentation
 
@@ -351,15 +269,7 @@ See [System Architecture](docs/architecture.md) for the complete design discussi
 
 ## Releases
 
-| Version | Milestone |
-| --- | --- |
-| v0.1 | Core asynchronous delivery pipeline |
-| v0.2 | Reliability, retry, replay, idempotency, and signing |
-| v0.3 | Observability, load testing, and recovery validation |
-
-Subsequent development added the operations console, OpenAPI documentation, production authentication, and Azure deployment.
-
-See [GitHub Releases](https://github.com/fxtiion-sys/webhook-relay/releases) for published versions.
+Version history and release notes are available on [GitHub Releases](https://github.com/fxtiion-sys/webhook-relay/releases).
 
 ## License
 
